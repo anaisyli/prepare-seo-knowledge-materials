@@ -106,7 +106,7 @@ Required on every item: `item_id`, `decision`, `resource_type`, `content_read`, 
   "pending_client_review": true,
   "pending_scope": "part",
   "client_review_items": [
-    {"summary": "某北美客户的合作案例", "location": "第 4 章 4.1", "question": "这个案例可以写进官网吗？"}
+    {"summary": "某北美客户的合作案例", "location": "第 4 章 4.1", "question": "这个案例可以公开使用吗？"}
   ]
 }
 ```

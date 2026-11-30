@@ -96,7 +96,7 @@ MEDIA_KINDS = {"image", "video", "audio"}
 FOLDER_RULE_FIELDS = (
     "decision", "resource_type", "summary", "reason_codes", "business_tags", "required_follow_up",
 )
-FOLDER_QUESTION = "这个文件夹里的图片和视频可以用在官网和宣传上吗？"
+FOLDER_QUESTION = "这个文件夹里的图片和视频可以公开使用吗？"
 
 
 def is_system_file(name: str) -> bool:
