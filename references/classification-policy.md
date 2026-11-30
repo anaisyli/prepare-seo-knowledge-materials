@@ -37,13 +37,13 @@ Set `pending_client_review: true` when the client must decide whether the conten
 
 The mark covers the whole file by default. When only part of a file waits, such as three cases in a company profile, also set `pending_scope: "part"`. The rest of the file stays usable, and each `client_review_items` entry must give its location, so those parts are held back until the client decides.
 
-Write `client_review_items` for genuine client decisions only, in words a business owner understands:
+Write `client_review_items` for genuine client decisions only — **one concrete doubt per entry** on the exact page, in words a business owner understands:
 
 ```json
 {"summary": "某北美客户的合作案例", "location": "第 12 页", "question": "这个案例可以公开使用吗？需要隐去客户名称吗？"}
 ```
 
-When asking whether content, cases, or media may be published, always ask whether it can be 公开使用 — never ask “能不能上官网” or “用于官网”. Use page numbers or section titles the client can find, never codes such as R2, B, or paragraph indexes. Keep the review workbook concise: when a single brochure or presentation contains many case pages, group them into **one** `client_review_items` entry (such as `location: "第 15–56 页"`) rather than creating dozens of per-page rows. Likewise, do not duplicate the same question across multiple format exports of the same drawing or logo (e.g. `.dwg` plus its monochrome and color PDFs). Reserve `客户确认表.xlsx` for real decisions: cross-document parameter conflicts, compliance/trademark wording risks, broken or unusable files, and genuinely uncertain publication boundaries. A knowledge point awaiting the client uses `client_location` and `client_question` for the same purpose.
+When asking whether content, cases, or media may be published, always ask whether it can be 公开使用 — never ask “能不能上官网” or “用于官网”. Never write broad multi-page grab-bag entries asking the client to audit their own official brochure, pick publishable promotional sentences, or supply test report numbers when there is no concrete conflict or typo; state the exact suspected typo/unit error (e.g. `第 3 页出厂允差印成“不低于 2mm”，是否应为“不超过 ±2mm”？`) or exact identifiable customer/storefront/team photos needing authorization. Use page numbers or section titles the client can find, never codes such as R2, B, or paragraph indexes. Keep the review workbook concise: when a single brochure or presentation contains many case pages, group them into **one** `client_review_items` entry (such as `location: "第 15–56 页"`) rather than creating dozens of per-page rows. Likewise, do not duplicate the same question across multiple format exports of the same drawing or logo (e.g. `.dwg` plus its monochrome and color PDFs). Reserve `客户确认表.xlsx` for real decisions: cross-document parameter conflicts, stated typos/unit errors, compliance/trademark wording risks, broken or unusable files, and identifiable customer/team media permissions. A knowledge point awaiting the client uses `client_location` and `client_question` for the same purpose.
 
 ## R0-R4 content codes
 
