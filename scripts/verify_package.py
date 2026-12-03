@@ -7,6 +7,7 @@ import argparse
 import json
 import os
 import re
+import shutil
 import sys
 import zipfile
 from xml.etree import ElementTree as ET
@@ -26,6 +27,7 @@ from package_common import (
     load_json_object,
     load_triage,
     long_path,
+    plain_path,
     sha256_file,
     usable_as_fact,
 )
@@ -53,9 +55,12 @@ WHOLE_ITEM = {"整份文件", "整张图", "全文", "whole file", "整个文件
 def package_files(package: Path) -> set[str]:
     root = long_path(package, always=True)
     found = set()
-    for current, _, names in os.walk(root):
+    for current, dirnames, names in os.walk(root):
+        dirnames[:] = [d for d in dirnames if d != "__MACOSX" and not is_system_file(d)]
         folder = os.path.relpath(current, root)
         for name in names:
+            if is_system_file(name):
+                continue
             relative = Path(folder, name).as_posix() if folder != "." else name
             if relative.split("/")[0] != AUDIT_DIRECTORY:
                 found.add(relative)
@@ -420,6 +425,47 @@ def verify(
     return result
 
 
+def write_utf8_zip(package: Path, zip_path: Path) -> int:
+    """Create a cross-platform ZIP with explicit UTF-8 filename flags (0x800) and no macOS junk."""
+    resolved_pkg = package.resolve()
+    resolved_zip = zip_path.resolve()
+    if resolved_zip == resolved_pkg or resolved_zip.is_relative_to(resolved_pkg):
+        raise ValueError("ZIP output must stay outside the package directory")
+
+    os.makedirs(long_path(resolved_zip.parent), exist_ok=True)
+    tmp_path = resolved_zip.with_name(resolved_zip.name + ".tmp")
+    count = 0
+    root_walk = long_path(resolved_pkg, always=True)
+    try:
+        with zipfile.ZipFile(long_path(tmp_path), "w", compression=zipfile.ZIP_DEFLATED) as archive:
+            for current, dirnames, filenames in os.walk(root_walk):
+                dirnames[:] = sorted(
+                    d for d in dirnames if d != "__MACOSX" and not is_system_file(d)
+                )
+                current_plain = Path(plain_path(current))
+                rel_dir = current_plain.relative_to(resolved_pkg)
+                for name in sorted(filenames):
+                    if is_system_file(name):
+                        continue
+                    src = current_plain / name
+                    rel_file = (rel_dir / name) if str(rel_dir) != "." else Path(name)
+                    arcname = f"{resolved_pkg.name}/{rel_file.as_posix()}"
+                    st = os.stat(long_path(src))
+                    info = zipfile.ZipInfo.from_file(long_path(src), arcname=arcname)
+                    info.flag_bits |= 0x800
+                    info.compress_type = zipfile.ZIP_DEFLATED
+                    info.file_size = st.st_size
+                    with open(long_path(src), "rb") as reader, archive.open(info, "w") as writer:
+                        shutil.copyfileobj(reader, writer, length=1024 * 1024)
+                    count += 1
+        os.replace(long_path(tmp_path), long_path(resolved_zip))
+    except Exception:
+        if os.path.exists(long_path(tmp_path)):
+            os.remove(long_path(tmp_path))
+        raise
+    return count
+
+
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="Check that a preparation package is complete before reporting it done."
@@ -432,18 +478,40 @@ def parse_args() -> argparse.Namespace:
         metavar="REASON",
         help="Record why missing attachments are acceptable for this run",
     )
+    parser.add_argument(
+        "--zip",
+        nargs="?",
+        const="__AUTO__",
+        default=None,
+        metavar="FILE",
+        help="Package the verified folder into a cross-platform UTF-8 ZIP (default: <package>.zip)",
+    )
     return parser.parse_args()
 
 
 def main() -> int:
     args = parse_args()
     try:
+        package = Path(args.package).resolve()
+        zip_target: Path | None = None
+        if args.zip is not None:
+            zip_target = (
+                package.parent / f"{package.name}.zip"
+                if args.zip == "__AUTO__"
+                else Path(args.zip).expanduser().resolve()
+            )
+            if zip_target == package or zip_target.is_relative_to(package):
+                raise ValueError("ZIP output must stay outside the package directory")
+
         result = verify(
-            Path(args.package).resolve(),
+            package,
             Path(args.extract_status).resolve() if args.extract_status else None,
             args.accept_attachment_gaps,
             Path(args.mail_candidates).resolve() if args.mail_candidates else None,
         )
+        if zip_target is not None and result["verified"]:
+            result["zip_file_count"] = write_utf8_zip(package, zip_target)
+            result["zip_path"] = str(zip_target)
     except (OSError, ValueError, KeyError, json.JSONDecodeError) as exc:
         print(json.dumps({"verified": False, "error": str(exc)}, ensure_ascii=False), file=sys.stderr)
         return 2
