@@ -115,6 +115,8 @@ Every substantive unit passes R0, or the item is competitor material. The build 
 
 Keep company-owned certificates, licenses, accreditations, and official product description documents as A so the originals remain importable for website pages and article citations. When certificate scope, trademark mapping, validity, public wording, or a few local product parameters need confirmation, keep the item as A and set `pending_client_review: true` (with `pending_scope: "part"` when only part of the document awaits confirmation) instead of downgrading it to C.
 
+Never assign A to purchase orders (`PO`), proforma invoices (`PI` / `SPI`), commercial invoices, bank remittance / payment / SWIFT slips, packing lists, airway bills, or customs/logistics declarations—even if they contain product model numbers or brief descriptions. Classify them as E (`resource_type: finance` with `restricted: true` for payment slips, bank receipts, formal invoices, and contracts; `resource_type: transaction` for POs, packing lists, airway bills, and customs declarations).
+
 ### B - Retention after local removal
 
 The item contains R0 plus removable R2/R3 units. Use B only when:
