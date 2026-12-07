@@ -8,7 +8,7 @@ Retrieval is upstream. This skill must not request credentials, expand the autho
 
 ## Run-level scope gate
 
-Before reading source content or classifying any item, the run must include a scope confirmation:
+Before formal classification and package output, the run records a scope confirmation:
 
 ```yaml
 scope_confirmation:
@@ -18,7 +18,7 @@ scope_confirmation:
   confirmation_source: "current_request"
 ```
 
-Require both an explicit confirmation that the supplied material may be used for this knowledge-base triage and a declared scope such as a path, supplied file set, record range, or connector query. Natural language is sufficient; the caller does not need to write YAML, provide a date, or identify a confirmer. A request that only says to triage a path is not confirmation. If confirmation or scope is missing, stop before content extraction and classification and ask the caller to confirm the scope. Do not infer confirmation from file delivery, folder access, silence, or an unconfirmed processing request. The gate records process scope only; it does not decide whether authorization is legally valid.
+Read-only upfront estimation (scanning file counts, sizes, and PDF/PPT page counts before triage) does not require waiting for separate authorization. When running formal triage and building the preparation package, record `scope_confirmation` (`confirmed: true`, `declared_scope`, `confirmation_source`) automatically from the user's request or batch submission. Do not invent a person's identity or role. The gate records process scope only; it does not decide whether authorization is legally valid.
 
 `confirmation_source` records where the explicit scope statement came from, not who is legally authorized. Use a value such as `current_request` or an opaque upstream confirmation-record ID. Do not invent a person's identity or role. `confirmed_at` is recorded by the run when the confirmation is received; the caller does not need to type YAML or a date.
 
