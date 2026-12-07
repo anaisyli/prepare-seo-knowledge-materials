@@ -186,7 +186,7 @@ FILTERED_INLINE = ("inline_small", "inline_skipped")
 
 
 def link_mail_attachments(
-    items: list[dict[str, object]], manifest_path: Path, filtered: list[int]
+    items: list[dict[str, object]], manifest_paths: list[Path], filtered: list[int]
 ) -> list[dict[str, object]]:
     """Attach each saved file to its email and return the ones never saved."""
     by_path = {normalized_key(Path(str(item["source_ref"]))): item for item in items}
@@ -198,31 +198,33 @@ def link_mail_attachments(
         path = Path(str(reference))
         return by_path.get(normalized_key(path)) or by_name.get(path.name.casefold())
 
-    manifest: dict[str, Any] = json.loads(manifest_path.read_text(encoding="utf-8"))
     missing: list[dict[str, object]] = []
-    for row in manifest.get("results", []):
-        parent = locate(row.get("body_path"))
-        if parent is not None:
-            parent["mail_manifest_linked"] = True
-        for attachment in row.get("attachments", []):
-            if str(attachment.get("skipped") or "").startswith(FILTERED_INLINE):
-                filtered[0] += 1
-                continue
-            # A repeated file is stored once; its saved_to points at that copy.
-            child = locate(attachment.get("saved_to")) or locate(attachment.get("duplicate_of"))
-            if child is None:
-                missing.append(
-                    {
-                        "parent_id": parent["item_id"] if parent else None,
-                        "attachment_name": attachment.get("filename"),
-                        "reason": attachment.get("skipped") or "not_saved",
-                    }
-                )
-                continue
+    for manifest_path in manifest_paths:
+        manifest: dict[str, Any] = json.loads(manifest_path.read_text(encoding="utf-8"))
+        for row in manifest.get("results", []):
+            parent = locate(row.get("body_path"))
             if parent is not None:
-                child["parent_id"] = parent["item_id"]
-                children = parent.setdefault("attachment_ids", [])
-                children.append(child["item_id"])  # type: ignore[union-attr]
+                parent["mail_manifest_linked"] = True
+            for attachment in row.get("attachments", []):
+                if str(attachment.get("skipped") or "").startswith(FILTERED_INLINE):
+                    filtered[0] += 1
+                    continue
+                # A repeated file is stored once; its saved_to points at that copy.
+                child = locate(attachment.get("saved_to")) or locate(attachment.get("duplicate_of"))
+                if child is None:
+                    missing.append(
+                        {
+                            "parent_id": parent["item_id"] if parent else None,
+                            "attachment_name": attachment.get("filename"),
+                            "reason": attachment.get("skipped") or "not_saved",
+                        }
+                    )
+                    continue
+                if parent is not None:
+                    child["parent_id"] = parent["item_id"]
+                    children = parent.setdefault("attachment_ids", [])
+                    if child["item_id"] not in children:  # type: ignore[operator]
+                        children.append(child["item_id"])  # type: ignore[union-attr]
     return missing
 
 
@@ -350,7 +352,13 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--output", required=True, help="Destination inventory.json")
     parser.add_argument(
         "--mail-manifest",
-        help="Mail search --json output, used to link attachments to their emails",
+        action="append",
+        default=[],
+        help="Mail search --json output, used to link attachments to their emails (repeatable)",
+    )
+    parser.add_argument(
+        "--unpacked-emails",
+        help="unpacked-sources.json written by unpack_emails.py; skips raw email archives already unpacked",
     )
     parser.add_argument(
         "--catalog",
@@ -359,16 +367,39 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
+def _filter_unpacked_sources(
+    items: list[dict[str, object]], meta_path: Path
+) -> tuple[list[dict[str, object]], int]:
+    meta = json.loads(meta_path.read_text(encoding="utf-8"))
+    unpacked_hashes = {str(h).casefold() for h in meta.get("unpacked_source_hashes") or []}
+    bundle_dirs = [os.path.normcase(os.path.realpath(str(d))) for d in meta.get("unpacked_bundle_dirs") or []]
+    kept: list[dict[str, object]] = []
+    skipped = 0
+    for item in items:
+        h = str(item.get("source_hash") or "").casefold()
+        ref = os.path.normcase(os.path.realpath(str(item.get("source_ref") or "")))
+        in_bundle = any(ref == bd or ref.startswith(bd + os.sep) for bd in bundle_dirs)
+        if (h and h in unpacked_hashes) or in_bundle:
+            skipped += 1
+            continue
+        kept.append(item)
+    return kept, skipped
+
+
 def main() -> int:
     args = parse_args()
     output_path = Path(args.output).expanduser().resolve()
     files, warnings = collect_files(args.inputs, output_path)
     items = [inventory_item(path) for path in files]
+    unpacked_skipped = 0
+    if args.unpacked_emails:
+        items, unpacked_skipped = _filter_unpacked_sources(items, Path(args.unpacked_emails).expanduser())
     add_relative_paths(items, args.inputs)
     missing = []
     filtered = [0]
     if args.mail_manifest:
-        missing = link_mail_attachments(items, Path(args.mail_manifest).expanduser(), filtered)
+        manifest_paths = [Path(p).expanduser() for p in args.mail_manifest]
+        missing = link_mail_attachments(items, manifest_paths, filtered)
     mark_mail(items)
     document: dict[str, object] = {
         "inventory_version": "1.1",
@@ -376,6 +407,7 @@ def main() -> int:
         "input_count": len(args.inputs),
         "input_roots": [str(Path(raw).expanduser().resolve()) for raw in args.inputs],
         "item_count": len(items),
+        "unpacked_email_sources": unpacked_skipped,
         "items": items,
         "missing_attachments": missing,
         "filtered_inline_images": filtered[0],
