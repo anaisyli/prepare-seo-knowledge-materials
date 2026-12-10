@@ -1287,6 +1287,108 @@ class CertificateAndProductRetentionTests(PackageCase):
         self.assertTrue(self.asset("2026企业画册.pptx")["usable_as_fact"])
         self.assertEqual(read_review_rows(self.package / "客户确认表.xlsx"), [])
 
+    def test_omit_ec_sources_keeps_knowledge_points_and_verifies(self) -> None:
+        self.add_source("公开资料/产品手册.txt", "Model X100 standard specs")
+        self.add_source("往来邮件/技术回复.txt", "We use 304 stainless steel for X100 housing.")
+        self.add_source("杂项/问候.txt", "Happy holidays")
+        items = self.inventory()
+        self.decisions(
+            items,
+            {
+                "产品手册.txt": {
+                    "decision": "A",
+                    "resource_type": "product",
+                    "summary": "产品手册",
+                },
+                "技术回复.txt": {
+                    "decision": "C",
+                    "resource_type": "product",
+                    "reason_codes": ["customer_email_context"],
+                    "summary": "含客户上下文的技术回复",
+                },
+                "问候.txt": {
+                    "decision": "E",
+                    "resource_type": "noise",
+                    "reason_codes": ["pure_greeting"],
+                    "summary": "纯节日问候",
+                },
+            },
+        )
+        points = self.root / "points.jsonl"
+        points.write_text(
+            json.dumps(
+                {
+                    "knowledge_id": "knowledge-0001",
+                    "knowledge_point": "X100 外壳采用 304 不锈钢材质。",
+                    "source_id": items["技术回复.txt"]["item_id"],
+                    "locator": "第 1 段",
+                    "derivation": "abstracted_from_company_r1",
+                    "scope": "style",
+                    "removed_detail_types": ["customer_identity"],
+                },
+                ensure_ascii=False,
+            )
+            + "\n",
+            encoding="utf-8",
+        )
+        built = self.build("--knowledge-points", str(points), "--omit-ec-sources")
+        self.assertEqual(built.returncode, 0, built.stderr + built.stdout)
+        verified = self.verify()
+        self.assertEqual(verified.returncode, 0, verified.stdout + verified.stderr)
+
+        self.assertEqual(self.asset("产品手册.txt")["copy_status"], "copied")
+        self.assertEqual(self.asset("技术回复.txt")["copy_status"], "not_copied_omitted")
+        self.assertIsNone(self.asset("技术回复.txt")["path"])
+        self.assertEqual(self.asset("问候.txt")["copy_status"], "not_copied_omitted")
+        self.assertIsNone(self.asset("问候.txt")["path"])
+        self.assertFalse((self.package / "C-知识点" / "来源文件").exists())
+        self.assertIn("304 不锈钢", (self.package / "C-知识点" / "knowledge-points.jsonl").read_text(encoding="utf-8"))
+
+    def test_withhold_matches_relative_path_precisely(self) -> None:
+        self.add_source("公开/产品说明.txt", "public specs")
+        self.add_source("内部/产品说明.txt", "internal draft")
+        self.inventory()
+        inventory_doc = json.loads(self.inventory_path.read_text(encoding="utf-8"))
+        decisions = [
+            {
+                "item_id": item["item_id"],
+                "decision": "A",
+                "resource_type": "product",
+                "content_read": True,
+                "summary": "产品说明",
+            }
+            for item in inventory_doc["items"]
+        ]
+        self.triage_path = self.root / "triage-results.json"
+        self.triage_path.write_text(
+            json.dumps(
+                {
+                    "plan_version": "1.0",
+                    "run_id": "test-run",
+                    "created_at": "2026-09-09T12:00:00Z",
+                    "triage_status": "completed",
+                    "approval_status": "pending",
+                    "scope_confirmation": SCOPE,
+                    "items": decisions,
+                },
+                ensure_ascii=False,
+                indent=2,
+            ),
+            encoding="utf-8",
+        )
+        withhold = self.root / "withhold.txt"
+        withhold.write_text("内部\\产品说明.txt\n", encoding="utf-8")
+        built = self.build("--withhold", str(withhold))
+        self.assertEqual(built.returncode, 0, built.stderr + built.stdout)
+        verified = self.verify()
+        self.assertEqual(verified.returncode, 0, verified.stdout + verified.stderr)
+
+        manifest = json.loads((self.package / "审计记录" / "package-manifest.json").read_text(encoding="utf-8"))
+        by_rel = {a["source_relpath"]: a for a in manifest["assets"]}
+        self.assertEqual(by_rel["公开/产品说明.txt"]["copy_status"], "copied")
+        self.assertEqual(by_rel["内部/产品说明.txt"]["copy_status"], "withheld_by_client")
+        self.assertIsNone(by_rel["内部/产品说明.txt"]["path"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -157,6 +157,8 @@ def place_items(
     triage_items: dict[str, dict[str, Any]],
     include_restricted: bool,
     withheld: set[str],
+    omit_e_files: bool = False,
+    omit_c_sources: bool = False,
 ) -> list[dict[str, Any]]:
     records: list[dict[str, Any]] = []
     taken: set[str] = set()
@@ -186,12 +188,22 @@ def place_items(
         records.append(record)
         size = inventory_item.get("byte_size") or 0
 
-        if item_id in withheld or inventory_item.get("display_name") in withheld:
+        relpath = str(inventory_item.get("source_relpath") or "").replace("\\", "/").strip()
+        if (
+            item_id in withheld
+            or inventory_item.get("display_name") in withheld
+            or (relpath and relpath in withheld)
+        ):
             record["copy_status"] = "withheld_by_client"
             record["importable"] = record["usable_as_fact"] = False
             continue
         if is_restricted(item) and not include_restricted:
             record["copy_status"] = "not_copied_restricted"
+            continue
+        if (item.get("decision") == "E" and omit_e_files) or (
+            item.get("decision") == "C" and omit_c_sources
+        ):
+            record["copy_status"] = "not_copied_omitted"
             continue
         source_ref = inventory_item.get("source_ref")
         if inventory_item.get("source_kind", "local_file") != "local_file" or not source_ref:
@@ -547,12 +559,22 @@ def write_client_review(
     generated: list[str],
 ) -> int:
     rows = review_rows(records, triage_items, points)
-    notes = {"not_copied_restricted": "财务、合同或账户类资料", "withheld_by_client": "您要求不带走"}
-    held = [
-        {"name": client_place(record), "note": notes[record["copy_status"]]}
-        for record in records
-        if record.get("copy_status") in notes
-    ]
+    notes = {
+        "not_copied_restricted": "财务、合同或账户类资料",
+        "withheld_by_client": "您要求不带走",
+    }
+    held = []
+    for record in records:
+        status = record.get("copy_status")
+        if status in notes:
+            held.append({"name": client_place(record), "note": notes[status]})
+        elif status == "not_copied_omitted":
+            note = (
+                "已提取知识点，原件未带走"
+                if record.get("decision") == "C"
+                else "已排除的资料，原件未带走"
+            )
+            held.append({"name": client_place(record), "note": note})
     write_workbook(package / WORKBOOK_NAME, rows, held, company)
     generated.append(WORKBOOK_NAME)
     return len(rows)
@@ -598,6 +620,7 @@ TREE_MAP = "原目录对照.md"
 COLLAPSE_AT = 10
 STATUS_LABELS = {
     "not_copied_restricted": "只登记，没有复制",
+    "not_copied_omitted": "按交付要求未复制原件",
     "withheld_by_client": "客户不让带走",
     "not_persisted": "没有保存原文",
     "copy_failed": "复制失败",
@@ -694,7 +717,11 @@ def write_summary(
     ]
     large = [record for record in records if record.get("large_file")]
     rows += [f"- {file_link('00_总清单.md', record)}" for record in large] or ["无"]
-    rows += ["", "源文件未被修改，B 类删除尚未执行。整理包内部受限，不要整包转发。"]
+    rows += [
+        "",
+        "源文件未被修改，B 类删除尚未执行。整理包内部受限，不要整包转发。",
+        "带离客户现场前，请务必由客户核对 A/B/D 类文件（防范模型分类误判），确认无未经授权或不允许带出的文件；E 类原件和 C 类来源原件可不带出（保留 C 类知识点即可）。",
+    ]
     keep_list(package, "00_总清单.md", "整理包总清单", rows, generated)
 
 
@@ -714,7 +741,22 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument(
         "--withhold",
-        help="Text file of file names or item IDs the client does not allow to leave site, one per line",
+        help="Text file of file names, relative paths, or item IDs the client does not allow to leave site, one per line",
+    )
+    parser.add_argument(
+        "--omit-e-files",
+        action="store_true",
+        help="Record E items in lists and manifest without copying their original files into E-排除/",
+    )
+    parser.add_argument(
+        "--omit-c-sources",
+        action="store_true",
+        help="Keep C knowledge points and lists without copying original files into C-知识点/来源文件/",
+    )
+    parser.add_argument(
+        "--omit-ec-sources",
+        action="store_true",
+        help="Shortcut for both --omit-e-files and --omit-c-sources",
     )
     return parser.parse_args()
 
@@ -759,11 +801,14 @@ def build(args: argparse.Namespace) -> dict[str, Any]:
 
     withheld: set[str] = set()
     if args.withhold:
-        withheld = {
-            line.strip()
-            for line in Path(args.withhold).read_text(encoding="utf-8").splitlines()
-            if line.strip()
-        }
+        for line in Path(args.withhold).read_text(encoding="utf-8").splitlines():
+            entry = line.strip()
+            if entry:
+                withheld.add(entry)
+                withheld.add(entry.replace("\\", "/"))
+
+    omit_e_files = bool(getattr(args, "omit_e_files", False) or getattr(args, "omit_ec_sources", False))
+    omit_c_sources = bool(getattr(args, "omit_c_sources", False) or getattr(args, "omit_ec_sources", False))
 
     points = []
     if args.knowledge_points:
@@ -777,6 +822,8 @@ def build(args: argparse.Namespace) -> dict[str, Any]:
         triage_items,
         args.include_restricted,
         withheld,
+        omit_e_files=omit_e_files,
+        omit_c_sources=omit_c_sources,
     )
     drop_redundant_archives(package, records)
     for directory in ("A-原文保留", "B-待清理", "C-知识点", "D-待定", "E-排除"):
@@ -801,6 +848,8 @@ def build(args: argparse.Namespace) -> dict[str, Any]:
         "knowledge_point_count": len(points),
         "generated_files": generated,
         "include_restricted": args.include_restricted,
+        "omit_e_files": omit_e_files,
+        "omit_c_sources": omit_c_sources,
         "client_review_count": review_count,
         "missing_attachments": inventory.get("missing_attachments", []),
         "attachment_export_gaps": inventory.get("attachment_export_gaps", []),

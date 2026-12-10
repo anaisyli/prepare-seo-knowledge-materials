@@ -165,7 +165,7 @@ Write one JSON object per line for `--knowledge-points`. Do not include an origi
 | `decision`, `resource_type`, `pending_client_review`, `business_tags` | Triage result |
 | `pending_units` | Locations held back when only part of the file awaits the client |
 | `path` | Location inside the package, or null |
-| `copy_status` | `copied`, `duplicate`, `redundant_archive`, `not_copied_restricted`, `withheld_by_client`, `not_persisted`, `copy_failed`, `missing_decision` |
+| `copy_status` | `copied`, `duplicate`, `redundant_archive`, `not_copied_restricted`, `not_copied_omitted`, `withheld_by_client`, `not_persisted`, `copy_failed`, `missing_decision` |
 | `archive_member_hashes` | For a `redundant_archive` ZIP: the hashes of its files, each kept elsewhere in the package |
 | `duplicate_of` | The item holding the same bytes in the same folder |
 | `source_hash`, `output_hash`, `verification_status` | Copy proof |
@@ -226,4 +226,6 @@ Write cleaned copies to a separate directory and verify them as described in the
 
 ## Report
 
-Summarize in the final message: counts by decision and type, files placed, B files awaiting cleanup, knowledge points by scope, items awaiting the client, restricted and withheld items, attachment gaps, PDFs and pages processed with OCR, OCR failures, and remaining human decisions. Describe excluded content by reason code and location, not by quoting it.
+Summarize in the final message: counts by decision and type, files placed, B files awaiting cleanup, knowledge points by scope, items awaiting the client, restricted, omitted (E/C sources), and withheld items, attachment gaps, PDFs and pages processed with OCR, OCR failures, and remaining human decisions. Describe excluded content by reason code and location, not by quoting it.
+
+Always include a clear **pre-departure review reminder** for on-site operators: warn about model misclassification risk (such as on WorkBuddy), instruct the operator to have the client inspect the preparation package (`00_总清单.md`, `原目录对照.md`, and the `A-原文保留/`、`B-待清理/`、`D-待定/` folders) before taking it off-site to ensure no unauthorized or non-exportable files remain, and note that E original files and C source originals can be omitted via `--omit-ec-sources` (keeping only `C-知识点/knowledge-points.jsonl` and lists) while any client-rejected files should be excluded via `--withhold` and rebuilt cleanly.

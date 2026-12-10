@@ -169,8 +169,19 @@ python scripts/verify_package.py D:\Run\02_初筛包 `
 | --- | --- |
 | `build_package.py --company <客户名>` | 显示在客户确认表的标题上 |
 | `build_package.py --include-restricted` | 财务类也复制，放进 `E-排除/财务/` |
-| `build_package.py --withhold <文件>` | 客户不让带走的文件名，一行一个 |
+| `build_package.py --omit-ec-sources` | 不复制 E 类原件和 C 类 `来源文件/` 原件，只保留清单和 C 类知识点（可单独用 `--omit-e-files` / `--omit-c-sources`） |
+| `build_package.py --withhold <文件>` | 客户不让带走的文件（支持文件名、相对路径或 item_id，一行一个） |
 | `verify_package.py --accept-attachment-gaps <原因>` | 附件确实缺失且已接受时使用 |
+
+### 带离客户现场前：人工复核与清包（必做）
+
+> **⚠️ 防范模型误判风险**：无论是 WorkBuddy 还是其他模型，自动初筛都存在一定误判概率（例如把未经授权的合同、内部财务/报价、客户敏感文件误分进了 A、B 或 D 类）。**绝不能只看自动校验通过就直接把包带离客户现场。**
+
+离开客户现场前，务必按以下三步请客户当面检查初筛包：
+
+1. **E 类原文件和 C 类原文件可直接清除/不带出**：C 类只需保留提取好的知识点（`C-知识点/knowledge-points.jsonl` 与清单），E 类保留清单记录即可。重建时直接加 `--omit-ec-sources`，脚本会自动省略这两类原文件且校验仍返回 `verified: true`。
+2. **A / B / D 类及其他将带离的文件必须请客户过目**：让客户对照 `00_总清单.md`、`原目录对照.md` 以及 `A-原文保留/`、`B-待清理/`、`D-待定/` 文件夹看一遍，确认有没有被 WorkBuddy 分类错、实际上不能带走或未经授权的文件。
+3. **发现不能带走的文件，用脚本清包重建（不要手工乱删）**：把客户指出的文件名或相对路径（如 `销售/报价单.xlsx`）逐行写进文本文件，传 `--withhold <清单>`（可同时加 `--omit-ec-sources`）重建到新空目录并重跑 `verify_package.py --zip`，确认 `"verified": true` 后再带走。
 
 ## 五、整理包结构
 

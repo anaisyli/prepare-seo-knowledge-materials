@@ -46,7 +46,14 @@ NON_BLOCKING_C_REASON = re.compile(
 LOCAL_PATH_PATTERN = re.compile(r"file:///|(?<![A-Za-z0-9])[A-Za-z]:[\\/]")
 UNREADABLE_STATES = {"failed", "needs_ocr", "needs_pdf_reader", "unsupported"}
 COPIED_STATES = {"copied"}
-RECORD_ONLY_STATES = {"not_copied_restricted", "withheld_by_client", "not_persisted", "duplicate", "redundant_archive"}
+RECORD_ONLY_STATES = {
+    "not_copied_restricted",
+    "not_copied_omitted",
+    "withheld_by_client",
+    "not_persisted",
+    "duplicate",
+    "redundant_archive",
+}
 
 
 WHOLE_ITEM = {"整份文件", "整张图", "全文", "whole file", "整个文件夹"}
@@ -171,6 +178,8 @@ def check_rules(
             errors.append(f"Only A items may be importable: {item_id}")
         if restricted and asset.get("path") and not include_restricted:
             errors.append(f"Restricted item was copied: {item_id}")
+        if asset.get("copy_status") == "not_copied_omitted" and decision not in {"C", "E"}:
+            errors.append(f"Only C and E items may omit original files: {item_id}")
         if item.get("restricted") is True and item.get("resource_type") != "finance":
             errors.append(f"Only finance items may be restricted: {item_id}")
         status = extraction.get(item_id) or {}
