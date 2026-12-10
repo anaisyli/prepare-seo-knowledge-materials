@@ -850,6 +850,7 @@ def build(args: argparse.Namespace) -> dict[str, Any]:
         "include_restricted": args.include_restricted,
         "omit_e_files": omit_e_files,
         "omit_c_sources": omit_c_sources,
+        "company": args.company,
         "client_review_count": review_count,
         "missing_attachments": inventory.get("missing_attachments", []),
         "attachment_export_gaps": inventory.get("attachment_export_gaps", []),
