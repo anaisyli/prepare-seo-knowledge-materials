@@ -23,8 +23,8 @@ After the A-E decision, give every item one `resource_type`. It sorts the materi
 | `marketing` | Company profiles, catalogs, brochures, exhibition and promotional material |
 | `business_scenario` | Training material, FAQs, product learning, customer cases |
 | `product` | Product lists, specifications, materials, technical sheets, certificates |
-| `competitor` | Competitor and third-party material, kept separately |
-| `seo_ops` | Keyword libraries and writing or page guidelines, for the team's use |
+| `competitor` | Competitor and third-party brand material (`E` excluded by default; never mixed into client `A`) |
+| `seo_ops` | Keyword libraries, backlink sheets, and content-ops schedules (`E` excluded by default) |
 | `transaction` | Excluded quotation, order, sample, and shipment communication |
 | `pricing` | Excluded price lists with no product knowledge once prices are removed |
 | `finance` | Accounts, contracts, invoices, receipts, and customer ledgers. Recorded, not copied |
@@ -103,7 +103,7 @@ Do not use R4 merely because a file contains many images when the readable text 
 
 Use this roll-up mapping:
 
-- A: all substantive units are R0, or the item is competitor material kept whole.
+- A: all substantive units are R0 (never put competitor or third-party brand brochures in A; our team's shared `行业知识库` files stay A as industry-background-only reference and never go to `客户确认表.xlsx`).
 - B: the item contains R0 plus localized R2/R3; every prohibited unit can be removed precisely, no unresolved R4 affects the result, and the remainder independently passes R0.
 - C: the source cannot be retained, but at least one company-owned R1 unit can produce a useful, non-sensitive formal knowledge point.
 - D: an R4 uncertainty prevents a reliable A, B, C, or E decision.
@@ -111,7 +111,7 @@ Use this roll-up mapping:
 
 ### A - Original retention
 
-Every substantive unit passes R0, or the item is competitor material. The build script copies the source byte-for-byte. Do not summarize it.
+Every substantive unit passes R0. The build script copies the source byte-for-byte. Do not summarize it. Do not assign A to competitor or third-party brand brochures; keep our team's shared `行业知识库`/`行业通用知识库` files as A for industry background only without asking the client in `客户确认表.xlsx`.
 
 Keep company-owned certificates, licenses, accreditations, and official product description documents as A so the originals remain importable for website pages and article citations. When certificate scope, trademark mapping, validity, public wording, or a few local product parameters need confirmation, keep the item as A and set `pending_client_review: true` (with `pending_scope: "part"` when only part of the document awaits confirmation) instead of downgrading it to C.
 
@@ -129,11 +129,11 @@ The item contains R0 plus removable R2/R3 units. Use B only when:
 
 Otherwise choose C, D, or E.
 
-Spreadsheets qualify, and quotation sheets are product material with prices attached. Removing columns, rows, or sheets is a valid boundary: keep item number, product name, description, composition, weight, construction, and images; remove every price column, customer and contact blocks, dates, order references, and customer-specific notes. Check hidden sheets, comments, and metadata. A table of orders or shipments is not a product table; when its rows only make sense as transactions, use E.
+Spreadsheets qualify, and quotation sheets with unique product specs or product images (not already covered by official catalogs/brochures) may be kept as B: keep item number, product name, description, composition, weight, construction, and images; remove every price column, customer and contact blocks, dates, order references, and customer-specific notes. Pure RFQs, inquiries, fee confirmations, or redundant price lists with no unique product knowledge are E. Check hidden sheets, comments, and metadata. A table of orders or shipments is not a product table; when its rows only make sense as transactions, use E.
 
 ### C - Formal knowledge-point extraction
 
-The original item cannot be retained, but at least one company-owned R1 unit can produce one or more useful, non-sensitive knowledge points. The source is copied to `C-知识点/来源文件/` for traceability only and is never imported. The knowledge point is created during triage, is formal, importable, and usable as enterprise knowledge without another review. Competitor material produces no extracted content.
+The original item cannot be retained, but at least one company-owned R1 unit can produce one or more useful, non-sensitive knowledge points. The source is copied to `C-知识点/来源文件/` for traceability only and is never imported. The knowledge point is created during triage as a **supporting background lead / reference** (downstream `compile-enterprise-knowledge` treats T4/DOC-POINTS as auxiliary reference that cannot be cited directly as standalone hard facts on formal client pages without corroboration from official A/B sources). Competitor material produces no extracted content.
 
 Use C only when the original file genuinely cannot be retained (such as customer/supplier emails, chat exports, or mixed documents with inseparable sensitive or transactional context). Do not downgrade clean official product documents or company certificates to C merely because of routine editor metadata, qualitative cost wording, official certificate numbers/addresses, or pending client wording confirmation.
 
@@ -143,7 +143,7 @@ Use D for R4 conditions. State the uncertainty in `summary` and what is needed i
 
 ### E - Excluded
 
-Use E when the item is dominated by R3, lacks useful knowledge, or yields no formal knowledge point. Mostly transactional content is not by itself a reason: look for usable R0 and R1 units first, and use E only when none remain. An excluded email needs `mail_review` set to `full` or `candidates`, so a one-line digest or keyword match does not count as reading it. Every E item needs `content_read: true` and a specific reason code. The build script copies it to `E-排除/<标签>/`, except restricted items.
+Use E when the item is dominated by R3, lacks useful knowledge, yields no formal knowledge point, or unambiguously matches deterministic non-knowledge categories (shipping/booking/customs/VGM/MTC/batch inspection reports, upstream packaging-supplier chemical/compliance reports or packaging TDS, fee/remittance/invoice slips, `seo_ops` sheets, or third-party/competitor brand brochures). Mostly transactional content is not by itself a reason when real product specs remain: look for usable R0 and R1 units first, and use E when none remain. An excluded email needs `mail_review` set to `full` or `candidates`, so a one-line digest or keyword match does not count as reading it. Every E item needs `content_read: true` (or an explicit deterministic exclusion reason for obvious non-knowledge attachments) and a specific reason code. The build script copies it to `E-排除/<标签>/`, except restricted items.
 
 ## Removal rules
 
@@ -183,7 +183,7 @@ Do not turn a single quotation, order, project, or communication into a standard
 
 ## Competitor information
 
-Competitor and third-party material is kept separately with `resource_type: competitor`, whether public or not. It may inform positioning and research.
+Competitor and third-party brand material (`resource_type: competitor`) is classified as `E` (`excluded`) by default so it never mixes into client-owned `A-原文保留` or leaks onto client formal pages. Only retain it in a separate research scope when the user explicitly requests competitor analysis.
 
 - It is never usable as a fact about the company, and its claims must not be attributed to the company.
 - It produces no knowledge points about the company.
