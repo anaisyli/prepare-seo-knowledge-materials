@@ -57,6 +57,10 @@ STATEMENT = re.compile(
 )
 BASE64_LIKE = re.compile(r"[A-Za-z0-9+/=]{40,}")
 MESSAGE_HEADING = re.compile(r"(?m)^#{2,4}\s*(?:邮件|message|mail)\s*\d+.*$", re.I)
+SENT_FOLDER_HEADER = re.compile(
+    r"(?m)^folder\s*:\s*(?:sent(?:\s+(?:items|messages|mail))?|已发送|发件箱)\s*$", re.I
+)
+SINGLE_MESSAGE_LOCATOR = "邮件正文"
 SENTENCE_END = re.compile(r"(?<=[.!?。！？；;])\s+|\n+")
 MIN_LENGTH = 24
 MAX_LENGTH = 240
@@ -79,6 +83,8 @@ def is_own_message(heading: str, body: str, sent_marker: str, own_domains: list[
     if not heading and not own_domains:
         return True
     if sent_marker and heading.rstrip().endswith(sent_marker):
+        return True
+    if not heading and SENT_FOLDER_HEADER.search(body[:600]):
         return True
     sender = re.search(r"(?m)^\W*(from|发件人?)\W*[:：].*$", body[:600], re.I)
     if own_domains and sender:
@@ -145,8 +151,8 @@ def main() -> int:
         for heading, body in message_blocks(text):
             if not is_own_message(heading, body, args.sent_marker, domains):
                 continue
-            if heading:
-                company_messages.setdefault(item["item_id"], []).append(heading.strip("# ").strip())
+            locator = heading.strip("# ").strip() or SINGLE_MESSAGE_LOCATOR
+            company_messages.setdefault(item["item_id"], []).append(locator)
             for sentence in candidate_sentences(strip_quoted(body)):
                 key = normalized(sentence)
                 if key in seen or kept >= MAX_SENTENCES_PER_MAIL:
@@ -157,7 +163,7 @@ def main() -> int:
                     {
                         "item_id": item["item_id"],
                         "date": item.get("display_name", "")[:10],
-                        "locator": heading.strip("# ").strip(),
+                        "locator": locator,
                         "tier": "statement" if STATEMENT.search(sentence) else "other",
                         "sentence": sentence,
                     }
